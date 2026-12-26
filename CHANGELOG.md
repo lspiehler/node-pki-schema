@@ -1,0 +1,30 @@
+# Changelog
+
+Before 1.0 a minor release can hold breaking changes, and they are marked here. The README says which unions grow
+without that being a breaking change.
+
+## 0.3.0, 2026-12-26
+
+The first version on npm, under the MIT licence. It holds the option types, checks and refusal texts, the parse-result
+types and the tables that name things, as the versions below built them up.
+
+- For node-openssl-cert3 and node-pki-signer2, **breaking**: what only they need moved to `node-pki-schema/internal`,
+  which has no stability promise ([ADR 0005](docs/adr/0005-public-and-internal-names.md))
+- **Breaking**: the type `SigningKey`, what `chooseSignature` takes, is `PublicKeyDetails` now, since it never held a key
+- `findExtension`, `extensionName` and `extensionOid` take the extensions of a parse result too
+
+## 0.2.0, not on npm
+
+- CRL options: `CreateCrlOptions` and its checks, with partitioned and delta CRLs
+  ([ADR 0002](docs/adr/0002-crl-options.md))
+- Parse results: `ParsedCertificate`, `ParsedCsr` and their parts, the tables and formatters both readers use, and
+  `signOptionsFrom` and `csrOptionsFrom` to sign a parse result again ([ADR 0003](docs/adr/0003-parse-result-shapes.md))
+- Raw forms for signing: an attribute, a general name, an otherName value or a named extension given as der
+- Private keys are read strictly, an encrypted one only within limits on what decrypting it costs, and `openCheckedKey`
+  opens what was checked ([ADR 0004](docs/adr/0004-encrypted-key-cost-and-caller-values.md))
+- `UNREADABLE_INPUT`, the error code of a certificate or CSR OpenSSL can't read
+
+## 0.1.0, not on npm
+
+- The option types, checks, refusal texts, order, limits and error codes, moved here from node-openssl-cert3
+  ([ADR 0001](docs/adr/0001-one-home-for-shared-rules.md))

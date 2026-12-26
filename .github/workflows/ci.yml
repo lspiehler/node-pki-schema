@@ -1,0 +1,70 @@
+name: CI
+
+# Changes to documentation alone don't run the tests: no test or build step reads it.
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # GitHub-hosted runners only: a self-hosted one must never run a pull request from a fork
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - name: Test tools
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates git xz-utils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Versions
+        run: node --version
+      # npm ci runs prepare, which builds dist/
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      # what a consumer gets: the compiled entry points and their types, and they load
+      - name: Package holds the build
+        run: node scripts/check-pack.mjs
+      # what a reader does with it: the packed package, installed, imported as the README says and typechecked with
+      # the readers' compiler options (consumer/)
+      - name: A consumer imports the package
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir -p "$consumer/node_modules/node-pki-schema"
+          tar -xzf "$RUNNER_TEMP"/node-pki-schema-*.tgz -C "$consumer/node_modules/node-pki-schema" --strip-components=1
+          ln -s "$PWD/node_modules/@types" "$consumer/node_modules/@types"
+          cp consumer/package.json consumer/tsconfig.json consumer/consumer.ts "$consumer/"
+          (cd "$consumer" && "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p . && node consumer.ts)
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Versions
+        run: node --version
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

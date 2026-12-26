@@ -1,0 +1,19 @@
+{
+  // the readers' compiler options (node-openssl-cert3 and node-pki-signer2), for CI's consumer check: the package as
+  // packed must load and typecheck the way the README says to use it
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["*.ts"]
+}
