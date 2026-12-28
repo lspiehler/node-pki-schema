@@ -70,7 +70,7 @@ export interface CreateCsrOptions {
   subject: Subject;
   /** requested extensions */
   extensions?: Extension[];
-  /** written as PrintableString or UTF8String, as stringEncoding decides for the subject */
+  /** written as PrintableString or UTF8String, as stringEncoding decides for the subject, but for challengePasswordEncoding */
   attributes?: {
     /** a secret: never in a recipe or in error messages; at most 16384 bytes as UTF-8 */
     challengePassword?: string;

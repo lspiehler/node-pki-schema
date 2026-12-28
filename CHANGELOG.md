@@ -3,7 +3,7 @@
 Before 1.0 a minor release can hold breaking changes, and they are marked here. The README says which unions grow
 without that being a breaking change.
 
-## 0.4.0, not released
+## 0.4.0, 2026-12-28
 
 Readers type more of what certificates and CSRs hold ([ADR 0006](docs/adr/0006-more-parts-typed.md)).
 
