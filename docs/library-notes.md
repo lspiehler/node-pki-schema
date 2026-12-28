@@ -9,10 +9,11 @@ need none of it. The reasons are in [the ADRs](adr/).
 ([ADR 0005](adr/0005-public-and-internal-names.md)):
 
 - **Checks** - The ones an operation runs on all its options (`checkContent`, `checkCrl`, `checkSerialNumber`,
-  `checkKeyAlgorithm`, `checkPassphrase`, `checkSignatureOptions`, `checkChallengePassword`), on one part
+  `checkKeyAlgorithm`, `checkPassphrase`, `checkSignatureOptions`, `checkChallengePassword`,
+  `checkChallengePasswordEncoding`), on one part
   (`checkGeneralNames`, `checkNameConstraints`, `checkPolicies`, `checkAccess`, `checkPoints`, `checkAttribute`,
   `checkGeneralName`) and the small ones they use (`checkFields`, `checkText`, `checkOid`, `checkRdn`, `checkTime`,
-  `checkReasons`, `snapshot`, `checkSignal`, `shown`, `quoted`). `readKeyBlock` and `checkKeyDer` are the key reading
+  `checkReasons`, `checkSid`, `checkTimestamps`, `holdsText`, `snapshot`, `checkSignal`, `shown`, `quoted`). `readKeyBlock` and `checkKeyDer` are the key reading
   behind `checkKeyReference`, and `errorCode` shows node:crypto's code the way its refusals do
 - **Formatters** - `ipText`, `ipRangeText`, `serialText`, `readVersion`, `readTime`, `modulusBits`, `readStringValue`
   and `nameValueForm` make the text and forms both readers give from bytes, so they agree by construction
@@ -21,9 +22,13 @@ need none of it. The reasons are in [the ADRs](adr/).
   ([ADR 0003](adr/0003-parse-result-shapes.md) decision 25)
 - **Naming** - `signatureAlgorithmFrom` and `publicKeyAlgorithmFrom`, so both readers name algorithms and keys alike,
   SLH-DSA's twelve parameter sets by NIST's names included
+- **Timestamps** - `timestampText` and `timestampOctets` turn a Certificate Transparency timestamp's 8 octets into text
+  and back ([ADR 0006](adr/0006-more-parts-typed.md))
 - **Typed or raw** - `rawStandIn` and `withRawStandIns` give a general name or an extension as signing's checks should
   see it when a reader decides typed or raw ([ADR 0003](adr/0003-parse-result-shapes.md) decisions 5 and 22).
-  `signingAttribute` and `signingExtension` turn one part of a parse result into what signing takes
+  `signingAttribute` and `signingExtension` turn one part of a parse result into what signing takes. `refusedFormDer` is the der `signingExtension` gives for an
+  extension that is typed but that signing refuses so ([ADR 0006](adr/0006-more-parts-typed.md) decision 3). A reader
+  that checks what `signingExtension` gives needs nothing of its own for these
 - **CA or not** - `isCaConstraint` says whether a basicConstraints is a CA's, given by name or as der
 - **Order and defaults** - `orderExtensions` sorts extensions by `EXTENSION_ORDER`, `defaultCritical` says which
   extensions are critical when the caller leaves `critical` out, and `naturalEncoding` which string type an attribute
@@ -31,7 +36,7 @@ need none of it. The reasons are in [the ADRs](adr/).
 - **Limits** - `SUBJECT_LIMITS` (sizes and characters per subject type, as OpenSSL's string table has them),
   `MAX_KEY_IDENTIFIER`, `MAX_SKIP_CERTS`, `MAX_DISPLAY_TEXT`, `MAX_PASSPHRASE_BYTES`, `MAX_KEY_ITERATIONS`,
   `MAX_KEY_WORK`, `MAX_SCRYPT_WORK`, `MAX_SHOWN`, `MIN_RSA_BITS`, `MAX_RSA_BITS`, `MAX_SERIAL_BYTES`,
-  `MAX_CHALLENGE_PASSWORD` and `MAX_DER_BYTES` (64 KiB for one raw element when signing)
+  `MAX_CHALLENGE_PASSWORD_BYTES`, `MAX_TLS_VECTOR` and `MAX_DER_BYTES` (64 KiB for one raw element when signing)
 - **Identifiers** - `ACCESS_METHOD_OIDS`, `POLICY_QUALIFIER_OIDS`, `SIGNATURE_ALGORITHM_OIDS`, `PSS_PARAMETERS`,
   `SLH_DSA_OIDS`, `STRING_TAGS` and `CRL_EXTENSION_OIDS`
 - **Encoding notes for a native signer** - `checkSerialNumber` returns the value unsigned (`serialNumberContents` adds

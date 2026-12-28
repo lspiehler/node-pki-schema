@@ -22,6 +22,8 @@ export {
 export { GENERAL_NAME_TYPES, OTHER_NAME_OIDS, type GeneralName, type OtherNameValue } from './names.ts';
 export type { NameConstraint, NameConstraints } from './constraints.ts';
 export type { CertificatePolicy, PolicyQualifier, UserNotice } from './policies.ts';
+export type { TemplateNameEncoding } from './microsoft.ts';
+export type { SignedCertificateTimestamp } from './timestamps.ts';
 export { CRL_REASONS, type AccessDescription, type CrlReason, type DistributionPoint } from './locations.ts';
 export {
   EXTENDED_KEY_USAGES,

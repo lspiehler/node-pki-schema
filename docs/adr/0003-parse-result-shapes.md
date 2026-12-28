@@ -1,6 +1,6 @@
 # ADR 0003: The parse-result shapes
 
-Status: accepted, 2026-12-24
+Status: accepted, 2026-12-24. [ADR 0006](0006-more-parts-typed.md) types more parts than decision 5 says
 
 ## Context
 
@@ -71,36 +71,38 @@ wins.
    (`{ type: 'raw', der }`), then the whole extension (`{ oid, critical, der }`). A part with no raw form of its own (a
    key usage, a policy, a distribution point) makes the whole extension raw. The bytes compared are the extnValue's
    content. So an authorityKeyIdentifier with an issuer and serial number, a CRL distribution point with a relative
-   name, a policy notice in a BMPString, a name constraint with a minimum and a basicConstraints with an explicit
+   name, a name constraint with a minimum and a basicConstraints with an explicit
    cA FALSE all come back raw. Both readers apply the same rule to the same bytes, so they make the same choice. A raw
    form in a parse result holds whatever OpenSSL read: an extnValue that isn't one DER element (`68656c6c6f`, empty,
    two elements, a BER length, universal tag 0), BER inside a name, more than `MAX_DER_BYTES`. The signing checks still
    ask for one DER element of at most 64 KiB, so `signOptionsFrom` refuses such a part (decision 6), and the parse
    never does. Rules about the list as a whole (an extension twice, a CA-only extension without basicConstraints ca
    true) never make a part raw: such a result is given as read, and signing refuses it with its usual message.
+   Since ADR 0006 a policy notice in a BMPString is typed, which was raw before, and so are a path length without cA and a list with an item
+   twice, which `signOptionsFrom` gives as der.
 
    What signing writes, so what a typed form stands for (every INTEGER minimal, every BIT STRING without trailing zero
    bits and with its unused-bits count as small as it can be):
 
-   | Part                        | DER written                                                                                                                                                                                                                               |
-   | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `critical`                  | not written when false, `ff` when true (decision 17 for other encodings)                                                                                                                                                                  |
-   | basicConstraints            | SEQUENCE, cA BOOLEAN `ff` only when true, pathLenConstraint INTEGER when given                                                                                                                                                            |
-   | keyUsage, a point's reasons | BIT STRING, minimal                                                                                                                                                                                                                       |
-   | extendedKeyUsage            | SEQUENCE OF OBJECT IDENTIFIER, in the order given                                                                                                                                                                                         |
-   | subjectKeyIdentifier        | OCTET STRING                                                                                                                                                                                                                              |
-   | authorityKeyIdentifier      | SEQUENCE holding `[0]` keyIdentifier alone                                                                                                                                                                                                |
-   | dns, email, uri             | `[2]`, `[1]`, `[6]` IA5String content; ip `[7]` 4 or 16 octets; registeredId `[8]`                                                                                                                                                        |
-   | dirName                     | `[4]` around a Name: each RDN a SET in DER order                                                                                                                                                                                          |
-   | otherName                   | `[0]` SEQUENCE { OID, `[0]` value }: utf8 0x0c, ia5 0x16, printable 0x13, bmp 0x1e, octetString 0x04, utcTime 0x17, generalizedTime 0x18                                                                                                  |
-   | permanentIdentifier         | only under 1.3.6.1.5.5.7.8.3: SEQUENCE { UTF8String identifierValue?, OID assigner? }                                                                                                                                                     |
-   | certificatePolicies         | qualifiers in the order given: cps IA5String, userNotice SEQUENCE { noticeRef?, explicitText? }, noticeRef SEQUENCE { IA5String organization, SEQUENCE OF INTEGER noticeNumbers }, explicitText UTF8String or VisibleString by `encoding` |
-   | crlDistributionPoints       | DistributionPoint { `[0]` `[0]` fullName?, `[1]` reasons?, `[2]` crlIssuer? }                                                                                                                                                             |
-   | authorityInfoAccess         | SEQUENCE { OID, GeneralName } each                                                                                                                                                                                                        |
-   | tlsFeature                  | SEQUENCE OF INTEGER                                                                                                                                                                                                                       |
-   | nameConstraints             | `[0]` permitted, `[1]` excluded, each subtree's base alone (no minimum or maximum)                                                                                                                                                        |
-   | policyConstraints           | `[0]` requireExplicitPolicy, `[1]` inhibitPolicyMapping, IMPLICIT INTEGERs                                                                                                                                                                |
-   | inhibitAnyPolicy            | INTEGER                                                                                                                                                                                                                                   |
+   | Part                        | DER written                                                                                                                                                                                                                                                     |
+   | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `critical`                  | not written when false, `ff` when true (decision 17 for other encodings)                                                                                                                                                                                        |
+   | basicConstraints            | SEQUENCE, cA BOOLEAN `ff` only when true, pathLenConstraint INTEGER when given                                                                                                                                                                                  |
+   | keyUsage, a point's reasons | BIT STRING, minimal                                                                                                                                                                                                                                             |
+   | extendedKeyUsage            | SEQUENCE OF OBJECT IDENTIFIER, in the order given                                                                                                                                                                                                               |
+   | subjectKeyIdentifier        | OCTET STRING                                                                                                                                                                                                                                                    |
+   | authorityKeyIdentifier      | SEQUENCE holding `[0]` keyIdentifier alone                                                                                                                                                                                                                      |
+   | dns, email, uri             | `[2]`, `[1]`, `[6]` IA5String content; ip `[7]` 4 or 16 octets; registeredId `[8]`                                                                                                                                                                              |
+   | dirName                     | `[4]` around a Name: each RDN a SET in DER order                                                                                                                                                                                                                |
+   | otherName                   | `[0]` SEQUENCE { OID, `[0]` value }: utf8 0x0c, ia5 0x16, printable 0x13, bmp 0x1e, octetString 0x04, utcTime 0x17, generalizedTime 0x18                                                                                                                        |
+   | permanentIdentifier         | only under 1.3.6.1.5.5.7.8.3: SEQUENCE { UTF8String identifierValue?, OID assigner? }                                                                                                                                                                           |
+   | certificatePolicies         | qualifiers in the order given: cps IA5String, userNotice SEQUENCE { noticeRef?, explicitText? }, noticeRef SEQUENCE { IA5String organization, SEQUENCE OF INTEGER noticeNumbers }, explicitText UTF8String, VisibleString or (ADR 0006) BMPString by `encoding` |
+   | crlDistributionPoints       | DistributionPoint { `[0]` `[0]` fullName?, `[1]` reasons?, `[2]` crlIssuer? }                                                                                                                                                                                   |
+   | authorityInfoAccess         | SEQUENCE { OID, GeneralName } each                                                                                                                                                                                                                              |
+   | tlsFeature                  | SEQUENCE OF INTEGER                                                                                                                                                                                                                                             |
+   | nameConstraints             | `[0]` permitted, `[1]` excluded, each subtree's base alone (no minimum or maximum)                                                                                                                                                                              |
+   | policyConstraints           | `[0]` requireExplicitPolicy, `[1]` inhibitPolicyMapping, IMPLICIT INTEGERs                                                                                                                                                                                      |
+   | inhibitAnyPolicy            | INTEGER                                                                                                                                                                                                                                                         |
 
    A noticeRef with an empty list of notice numbers is read with `noticeNumbers` left out, which signing writes as that
    empty list again. An IP range is typed only when its mask is a prefix (`ipRangeText`).

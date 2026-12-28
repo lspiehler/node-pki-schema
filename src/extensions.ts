@@ -2,10 +2,12 @@ import { Refusal } from './errors.ts';
 import { checkDerElement, checkFields, checkOid, isHex, isOid, quoted } from './checks.ts';
 import { checkAccess, checkPoints, type AccessDescription, type DistributionPoint } from './locations.ts';
 import { checkNameConstraints, checkSkipCerts, type NameConstraint } from './constraints.ts';
+import { checkSid, checkTemplateInformation, checkTemplateName, type TemplateNameEncoding } from './microsoft.ts';
 import { checkGeneralNames, type GeneralName } from './names.ts';
 import type { ParsedExtension } from './parsed.ts';
 import { checkPolicies, type CertificatePolicy } from './policies.ts';
 import type { Ordering, Subject } from './subject.ts';
+import { checkTimestamps, type SignedCertificateTimestamp } from './timestamps.ts';
 
 export const KEY_USAGES = [
   'digitalSignature',
@@ -42,6 +44,12 @@ export const EXTENDED_KEY_USAGES = Object.keys(EXTENDED_KEY_USAGE_OIDS) as (keyo
 
 export type ExtendedKeyUsage = keyof typeof EXTENDED_KEY_USAGE_OIDS;
 
+/** An extended key usage's object identifier, or undefined for text that is neither a known name nor an identifier */
+export function extendedKeyUsageOid(usage: string): string | undefined {
+  if (Object.hasOwn(EXTENDED_KEY_USAGE_OIDS, usage)) return EXTENDED_KEY_USAGE_OIDS[usage as ExtendedKeyUsage];
+  return isOid(usage) ? usage : undefined;
+}
+
 /**
  * One extension. Leaving critical out keeps the extension's default: subjectAltName is critical when the subject is
  * empty (RFC 5280 4.2.1.6), basicConstraints when ca is true (4.2.1.9), keyUsage (4.2.1.3), nameConstraints
@@ -67,6 +75,27 @@ export type Extension =
   | { name: 'policyConstraints'; critical?: boolean; requireExplicitPolicy?: number; inhibitPolicyMapping?: number }
   /** only in a CA certificate: the number of certificates below this one in which anyPolicy still counts */
   | { name: 'inhibitAnyPolicy'; critical?: boolean; skipCerts: number }
+  /**
+   * the certificate template a certificate comes from, by its identifier (Microsoft, 1.3.6.1.4.1.311.21.7); a version
+   * is a whole number from 0 to 4294967295, and minorVersion needs a majorVersion
+   */
+  | {
+      name: 'microsoftTemplateInformation';
+      critical?: boolean;
+      template: string;
+      majorVersion?: number;
+      minorVersion?: number;
+    }
+  /** the certificate template by its name, as version 1 templates have it (Microsoft, 1.3.6.1.4.1.311.20.2); default 'bmp' */
+  | { name: 'microsoftTemplateName'; critical?: boolean; templateName: string; encoding?: TemplateNameEncoding }
+  /** what the certificate may be used for, as certificate policies (Microsoft, 1.3.6.1.4.1.311.21.10) */
+  | { name: 'microsoftApplicationPolicies'; critical?: boolean; policies: CertificatePolicy[] }
+  /** the security identifier of the account the certificate is for (Microsoft, 1.3.6.1.4.1.311.25.2) */
+  | { name: 'microsoftSid'; critical?: boolean; sid: string }
+  /** in an OCSP responder's certificate: don't ask whether it is revoked (RFC 6960 4.2.2.2.1) */
+  | { name: 'ocspNoCheck'; critical?: boolean }
+  /** proof that Certificate Transparency logs took the certificate (RFC 6962 3.3) */
+  | { name: 'signedCertificateTimestamps'; critical?: boolean; timestamps: SignedCertificateTimestamp[] }
   /**
    * any other extension, or a named one as given (a parse result gives one this way when its typed form wouldn't
    * sign back to the same bytes): der is the extnValue's content in hex, one DER element, issued byte for byte
@@ -98,6 +127,12 @@ export const EXTENSION_OIDS: Record<ExtensionName, string> = {
   nameConstraints: '2.5.29.30',
   policyConstraints: '2.5.29.36',
   inhibitAnyPolicy: '2.5.29.54',
+  microsoftTemplateInformation: '1.3.6.1.4.1.311.21.7',
+  microsoftTemplateName: '1.3.6.1.4.1.311.20.2',
+  microsoftApplicationPolicies: '1.3.6.1.4.1.311.21.10',
+  microsoftSid: '1.3.6.1.4.1.311.25.2',
+  ocspNoCheck: '1.3.6.1.5.5.7.48.1.5',
+  signedCertificateTimestamps: '1.3.6.1.4.1.11129.2.4.2',
 };
 
 /** The extensions RFC 5280 allows only in a CA certificate */
@@ -108,9 +143,9 @@ export const CA_ONLY_EXTENSIONS: readonly ExtensionName[] = [
 ];
 
 /**
- * The order 'recommended' issues extensions in: the identifiers first and subjectAltName last, as node-openssl-cert2
- * and node-pki-signer issue them today; custom extensions after the named ones, in the order given. Names later
- * versions add have their place here already.
+ * The order 'recommended' issues extensions in: the identifiers first and subjectAltName last of those
+ * node-openssl-cert2 and node-pki-signer name, as they issue them; then the ones they take as custom extensions, so a
+ * certificate with one keeps its order; custom extensions after the named ones, in the order given.
  */
 export const EXTENSION_ORDER = [
   'subjectKeyIdentifier',
@@ -126,6 +161,12 @@ export const EXTENSION_ORDER = [
   'authorityInfoAccess',
   'tlsFeature',
   'subjectAltName',
+  'microsoftTemplateName',
+  'microsoftTemplateInformation',
+  'microsoftApplicationPolicies',
+  'microsoftSid',
+  'ocspNoCheck',
+  'signedCertificateTimestamps',
 ] as const;
 
 export function checkExtensions(
@@ -248,6 +289,12 @@ const FIELDS: Record<ExtensionName, string[]> = {
   nameConstraints: ['name', 'critical', 'permitted', 'excluded'],
   policyConstraints: ['name', 'critical', 'requireExplicitPolicy', 'inhibitPolicyMapping'],
   inhibitAnyPolicy: ['name', 'critical', 'skipCerts'],
+  microsoftTemplateInformation: ['name', 'critical', 'template', 'majorVersion', 'minorVersion'],
+  microsoftTemplateName: ['name', 'critical', 'templateName', 'encoding'],
+  microsoftApplicationPolicies: ['name', 'critical', 'policies'],
+  microsoftSid: ['name', 'critical', 'sid'],
+  ocspNoCheck: ['name', 'critical'],
+  signedCertificateTimestamps: ['name', 'critical', 'timestamps'],
 };
 
 /**
@@ -287,12 +334,7 @@ export function checkExtension(step: string, path: string, extension: unknown): 
         step,
         `${path}.usages`,
         fields.usages,
-        (usage) =>
-          Object.hasOwn(EXTENDED_KEY_USAGE_OIDS, usage)
-            ? EXTENDED_KEY_USAGE_OIDS[usage as ExtendedKeyUsage]
-            : isOid(usage)
-              ? usage
-              : undefined,
+        extendedKeyUsageOid,
         `${EXTENDED_KEY_USAGES.join(', ')}, or an object identifier`,
       );
       break;
@@ -319,6 +361,7 @@ export function checkExtension(step: string, path: string, extension: unknown): 
       }
       break;
     case 'certificatePolicies':
+    case 'microsoftApplicationPolicies':
       checkPolicies(step, `${path}.policies`, fields.policies);
       break;
     case 'crlDistributionPoints':
@@ -346,6 +389,20 @@ export function checkExtension(step: string, path: string, extension: unknown): 
       break;
     case 'inhibitAnyPolicy':
       checkSkipCerts(step, `${path}.skipCerts`, fields.skipCerts);
+      break;
+    case 'microsoftTemplateInformation':
+      checkTemplateInformation(step, path, fields);
+      break;
+    case 'microsoftTemplateName':
+      checkTemplateName(step, path, fields);
+      break;
+    case 'microsoftSid':
+      checkSid(step, `${path}.sid`, fields.sid);
+      break;
+    case 'ocspNoCheck':
+      break;
+    case 'signedCertificateTimestamps':
+      checkTimestamps(step, `${path}.timestamps`, fields.timestamps);
       break;
     default:
       throw new Refusal(

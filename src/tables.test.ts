@@ -38,7 +38,7 @@ import {
 import {
   CONTENT_OPTIONS,
   CSR_OPTIONS,
-  MAX_CHALLENGE_PASSWORD,
+  MAX_CHALLENGE_PASSWORD_BYTES,
   MAX_SERIAL_BYTES,
   checkSerialNumber,
 } from './content.ts';
@@ -202,6 +202,12 @@ describe('extension tables', () => {
       'authorityInfoAccess',
       'tlsFeature',
       'subjectAltName',
+      'microsoftTemplateName',
+      'microsoftTemplateInformation',
+      'microsoftApplicationPolicies',
+      'microsoftSid',
+      'ocspNoCheck',
+      'signedCertificateTimestamps',
     ]);
   });
 
@@ -220,6 +226,12 @@ describe('extension tables', () => {
       nameConstraints: '2.5.29.30',
       policyConstraints: '2.5.29.36',
       inhibitAnyPolicy: '2.5.29.54',
+      microsoftTemplateInformation: '1.3.6.1.4.1.311.21.7',
+      microsoftTemplateName: '1.3.6.1.4.1.311.20.2',
+      microsoftApplicationPolicies: '1.3.6.1.4.1.311.21.10',
+      microsoftSid: '1.3.6.1.4.1.311.25.2',
+      ocspNoCheck: '1.3.6.1.5.5.7.48.1.5',
+      signedCertificateTimestamps: '1.3.6.1.4.1.11129.2.4.2',
     });
   });
 
@@ -299,6 +311,12 @@ describe('extension tables', () => {
     assert.equal(critical({ name: 'crlDistributionPoints', points: [] }), false);
     assert.equal(critical({ name: 'authorityInfoAccess', access: [] }), false);
     assert.equal(critical({ name: 'tlsFeature', features: [] }), false);
+    assert.equal(critical({ name: 'microsoftTemplateInformation', template: '1.2.3' }), false);
+    assert.equal(critical({ name: 'microsoftTemplateName', templateName: 'Machine' }), false);
+    assert.equal(critical({ name: 'microsoftApplicationPolicies', policies: [] }), false);
+    assert.equal(critical({ name: 'microsoftSid', sid: 'S-1-5-18' }), false);
+    assert.equal(critical({ name: 'ocspNoCheck' }), false);
+    assert.equal(critical({ name: 'signedCertificateTimestamps', timestamps: [] }), false);
   });
 });
 
@@ -399,7 +417,7 @@ describe('limits', () => {
         MIN_RSA_BITS,
         MAX_RSA_BITS,
         MAX_SERIAL_BYTES,
-        MAX_CHALLENGE_PASSWORD,
+        MAX_CHALLENGE_PASSWORD_BYTES,
       },
       {
         MAX_SKIP_CERTS: 255,
@@ -409,7 +427,7 @@ describe('limits', () => {
         MIN_RSA_BITS: 2048,
         MAX_RSA_BITS: 16384,
         MAX_SERIAL_BYTES: 20,
-        MAX_CHALLENGE_PASSWORD: 255,
+        MAX_CHALLENGE_PASSWORD_BYTES: 16384,
       },
     );
   });

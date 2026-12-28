@@ -1,16 +1,26 @@
 import { Refusal } from './errors.ts';
+import { refusedFormDer } from './refused-forms.ts';
 import { MAX_DER_BYTES, checkFields, isOneDerElement, shown, quoted } from './checks.ts';
 import type { ParsedPublicKey, ParsedSignatureAlgorithm } from './algorithms.ts';
 import type { NameConstraint } from './constraints.ts';
-import type { CertificateContent, CreateCsrOptions, Validity } from './content.ts';
-import type { ExtendedKeyUsage, Extension, KeyUsage, TlsFeature } from './extensions.ts';
+import {
+  CSR_ATTRIBUTE_OPTIONS,
+  holdsText,
+  type CertificateContent,
+  type CreateCsrOptions,
+  type Validity,
+} from './content.ts';
+import { EXTENSION_OIDS, type ExtendedKeyUsage, type Extension, type KeyUsage, type TlsFeature } from './extensions.ts';
 import type { AccessDescription, CrlReason, DistributionPoint } from './locations.ts';
+import type { TemplateNameEncoding } from './microsoft.ts';
 import { OTHER_NAME_KINDS, type GeneralName } from './names.ts';
 import type { CertificatePolicy } from './policies.ts';
 import {
+  STRING_TAGS,
   SUBJECT_OIDS,
   attributeOid,
   checkAttribute,
+  isParsedEncoding,
   stringValueDer,
   type Attribute,
   type AttributeEncoding,
@@ -19,6 +29,7 @@ import {
   type Subject,
   type SubjectType,
 } from './subject.ts';
+import type { SignedCertificateTimestamp } from './timestamps.ts';
 
 /**
  * One attribute as a parse result gives it: its type, and its value as nameValueForm gives it, text in one of the
@@ -67,9 +78,10 @@ export interface RawExtension {
 
 /**
  * One extension as a parse result gives it: the signing shape with critical always present and the defaults filled
- * in (basicConstraints' ca, a user notice's encoding when it has an explicitText). A part is typed exactly when it
- * passes its single-part check (once its subjects are made signable, as signOptionsFrom does) and writing it as ADR
- * 0003's table says gives the bytes the certificate holds. Otherwise the smallest enclosing part with a raw form is raw,
+ * in (basicConstraints' ca, a user notice's encoding when it has an explicitText, a template name's encoding). A part is
+ * typed exactly when it passes its single-part check (once it is made signable, as signOptionsFrom does) and writing it
+ * as ADR 0003's table says gives the bytes the certificate holds. A path length without ca true and a usage, policy or
+ * TLS feature listed twice are typed too, though signing refuses them so: signOptionsFrom gives those as der (ADR 0006). Otherwise the smallest enclosing part with a raw form is raw,
  * holding the bytes as sent (an otherName's value, then the name, then the whole extension, a RawExtension).
  */
 export type ParsedExtension =
@@ -96,6 +108,18 @@ export type ParsedExtension =
     }
   | { name: 'policyConstraints'; critical: boolean; requireExplicitPolicy?: number; inhibitPolicyMapping?: number }
   | { name: 'inhibitAnyPolicy'; critical: boolean; skipCerts: number }
+  | {
+      name: 'microsoftTemplateInformation';
+      critical: boolean;
+      template: string;
+      majorVersion?: number;
+      minorVersion?: number;
+    }
+  | { name: 'microsoftTemplateName'; critical: boolean; templateName: string; encoding: TemplateNameEncoding }
+  | { name: 'microsoftApplicationPolicies'; critical: boolean; policies: CertificatePolicy[] }
+  | { name: 'microsoftSid'; critical: boolean; sid: string }
+  | { name: 'ocspNoCheck'; critical: boolean }
+  | { name: 'signedCertificateTimestamps'; critical: boolean; timestamps: SignedCertificateTimestamp[] }
   | RawExtension;
 
 /** A named extension of a parse result: one with a typed form, not a RawExtension */
@@ -209,12 +233,18 @@ export const CSR_ATTRIBUTE_OIDS = {
 /**
  * A CSR's attributes as read. challengePassword and unstructuredName come back as text when the CSR has that
  * attribute once, with exactly one value, of one of the string types in STRING_TAGS, read by readStringValue, and
- * taken by checkChallengePassword or checkText. Otherwise every copy stays in other. The extension request the
+ * taken by checkChallengePassword or checkText, with the challenge password's string type beside it. Otherwise every copy
+ * stays in other. The extension request the
  * extensions were read from isn't repeated in other, unless it has more than one value (OpenSSL reads only the first).
  */
 export interface ParsedCsrAttributes {
   /** A SECRET: never log a parse result whole, never put it in an error or a recipe */
   challengePassword?: string;
+  /**
+   * the string type the challenge password was sent in, there exactly when challengePassword is. Its characters are
+   * given whether or not that type allows them (a PrintableString with an underscore, which clients do send)
+   */
+  challengePasswordEncoding?: ParsedEncoding;
   unstructuredName?: string;
   /**
    * Every other attribute, in the CSR's order: values are each AttributeValue's full TLV in hex, an empty list for an
@@ -304,7 +334,8 @@ type FirstEncodings = Map<string, AttributeEncoding>;
  * subjectKeyIdentifier's value included. The serial number, issuer, public key, signature algorithm and the
  * authorityKeyIdentifier's value are left out (signing computes it from the CA it is given). A version 1 or 2
  * certificate is signed again as version 3, the one the signers write. Raw parts pass through as they are, and a
- * value signing can't write as text becomes der, so the certificate comes out the same. Refused, never dropped:
+ * value signing can't write as text, or an extension it refuses only typed (refusedFormDer), becomes der, so the
+ * certificate comes out the same. Refused, never dropped:
  * unique identifiers, validity times signing can't write as they are, a version outside 1 to 3, and a result that
  * isn't one. Never changes `parsed`.
  */
@@ -391,9 +422,10 @@ function signableDer(der: unknown, path: string): string {
 
 /**
  * The content options that make the parsed CSR's content again with createCsr: subject, requested extensions (written
- * as PKCS #9's extension request), challengePassword and unstructuredName. Their string types follow createCsr's
- * stringEncoding, so the content is the same, not every byte. An attribute createCsr can't write is refused, never
- * dropped. Never changes `parsed`.
+ * as PKCS #9's extension request), challengePassword in the string type it was sent in, and unstructuredName. The string
+ * type of unstructuredName follows createCsr's stringEncoding, and so does that of a challenge password with characters
+ * its own type doesn't allow, which can't be written again: the content is the same, not every byte. An attribute
+ * createCsr can't write is refused, never dropped. Never changes `parsed`.
  */
 export function csrOptionsFrom(parsed: ParsedCsr): CsrContent {
   const fields = checkFields(STEP, 'parse result', parsed, CSR_FIELDS, 'field');
@@ -403,14 +435,8 @@ export function csrOptionsFrom(parsed: ParsedCsr): CsrContent {
     [1],
     'createCsr writes version 1 (PKCS #10); set version to 1 in the parse result to make it as version 1',
   );
-  const given = checkFields(
-    STEP,
-    'attributes',
-    fields.attributes,
-    ['challengePassword', 'unstructuredName', 'other'],
-    'field',
-  );
-  const { challengePassword, unstructuredName, other } = given;
+  const given = checkFields(STEP, 'attributes', fields.attributes, [...CSR_ATTRIBUTE_OPTIONS, 'other'], 'field');
+  const { challengePassword, challengePasswordEncoding: encoding, unstructuredName, other } = given;
   if (!Array.isArray(other)) throw new Refusal(STEP, 'attributes.other must be a list, empty when there are none');
   if (other.length > 0) {
     const { oid } = (other[0] ?? {}) as { oid?: unknown };
@@ -427,8 +453,21 @@ export function csrOptionsFrom(parsed: ParsedCsr): CsrContent {
     if (value !== undefined && typeof value !== 'string')
       throw new Refusal(STEP, `attributes.${name} must be a string`);
   }
+  if (encoding !== undefined && !isParsedEncoding(encoding)) {
+    throw new Refusal(STEP, `attributes.challengePasswordEncoding must be ${Object.keys(STRING_TAGS).join(', ')}`);
+  }
+  if (encoding !== undefined && challengePassword === undefined) {
+    throw new Refusal(
+      STEP,
+      'attributes.challengePasswordEncoding is the string type of challengePassword; leave it out without one',
+    );
+  }
+  const password = challengePassword as string | undefined;
   const attributes = {
-    ...(challengePassword === undefined ? {} : { challengePassword: challengePassword as string }),
+    ...(password === undefined ? {} : { challengePassword: password }),
+    ...(password === undefined || encoding === undefined || !holdsText(encoding, password)
+      ? {}
+      : { challengePasswordEncoding: encoding }),
     ...(unstructuredName === undefined ? {} : { unstructuredName: unstructuredName as string }),
   };
   const first: FirstEncodings = new Map();
@@ -592,6 +631,12 @@ const EXTENSION_FIELDS: Readonly<Record<ParsedName, readonly string[]>> = {
   nameConstraints: ['permitted', 'excluded'],
   policyConstraints: ['requireExplicitPolicy', 'inhibitPolicyMapping'],
   inhibitAnyPolicy: ['skipCerts'],
+  microsoftTemplateInformation: ['template', 'majorVersion', 'minorVersion'],
+  microsoftTemplateName: ['templateName', 'encoding'],
+  microsoftApplicationPolicies: ['policies'],
+  microsoftSid: ['sid'],
+  ocspNoCheck: [],
+  signedCertificateTimestamps: ['timestamps'],
 };
 
 /** An extension as signing takes it; `path` names it in a refusal */
@@ -655,8 +700,11 @@ function toExtension(given: unknown, path: string, first: FirstEncodings): Exten
           ? {}
           : { excluded: signingConstraints(named.excluded, `${path}.excluded`, first) }),
       };
-    default:
+    default: {
       // the rest hold no subjects: plain data, copied so the options never share objects with the parse result
-      return copy(named, path);
+      const copied = copy(named, path);
+      const der = refusedFormDer(copied);
+      return der === undefined ? copied : { oid: EXTENSION_OIDS[named.name], critical, der: signableDer(der, path) };
+    }
   }
 }

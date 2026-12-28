@@ -5,8 +5,11 @@ import { checkAscii, checkChoice, checkFields, checkOid, checkText } from './che
 export interface UserNotice {
   /** at most 200 characters */
   explicitText?: string;
-  /** explicitText's string type; default 'utf8', as RFC 5280 asks. 'visible' (VisibleString) holds only ASCII */
-  encoding?: 'utf8' | 'visible';
+  /**
+   * explicitText's string type; default 'utf8', as RFC 5280 asks. 'visible' (VisibleString) holds only ASCII, and 'bmp'
+   * (BMPString) characters up to U+FFFF: RFC 5280 says CAs must not use either, and older certificates have both
+   */
+  encoding?: 'utf8' | 'visible' | 'bmp';
   /** written as IA5String, so ASCII only; at most 200 characters */
   organization?: string;
   /** the organization's notice numbers; left out, the certificate holds an empty list */
@@ -35,7 +38,8 @@ export function checkPolicies(step: string, path: string, policies: unknown): as
     throw new Refusal(step, `${path} must be a non-empty list, such as [{ oid: '2.23.140.1.2.1' }]`);
   }
   const seen = new Set<string>();
-  policies.forEach((policy: unknown, i) => {
+  // Array.from gives a missing item as undefined, which is refused, where forEach passes over it
+  Array.from(policies).forEach((policy: unknown, i) => {
     const at = `${path}[${i}]`;
     const { oid, qualifiers } = checkFields(step, at, policy, ['oid', 'qualifiers']);
     checkOid(step, `${at}.oid`, oid);
@@ -47,7 +51,7 @@ export function checkPolicies(step: string, path: string, policies: unknown): as
     if (!Array.isArray(qualifiers) || qualifiers.length === 0) {
       throw new Refusal(step, `${at}.qualifiers must be a non-empty list, or left out`);
     }
-    qualifiers.forEach((qualifier: unknown, j) => {
+    Array.from(qualifiers).forEach((qualifier: unknown, j) => {
       checkQualifier(step, `${at}.qualifiers[${j}]`, qualifier);
     });
   });
@@ -69,10 +73,16 @@ function checkQualifier(step: string, path: string, qualifier: unknown): void {
   if (explicitText === undefined && organization === undefined) {
     throw new Refusal(step, `${at} must have an explicitText, an organization, or both`);
   }
-  const encoding = checkChoice(step, `${at}.encoding`, notice.encoding, ['utf8', 'visible'], 'utf8');
+  const encoding = checkChoice(step, `${at}.encoding`, notice.encoding, ['utf8', 'visible', 'bmp'], 'utf8');
   if (explicitText !== undefined) {
     checkDisplayText(step, `${at}.explicitText`, explicitText);
     if (encoding === 'visible') checkAscii(step, `${at}.explicitText`, explicitText, 'its encoding is visible');
+    if (encoding === 'bmp' && /[\uD800-\uDFFF]/.test(explicitText)) {
+      throw new Refusal(
+        step,
+        `${at}.explicitText has a character beyond U+FFFF, which a BMPString can't hold; use encoding utf8`,
+      );
+    }
   } else if (notice.encoding !== undefined) {
     throw new Refusal(step, `${at}.encoding applies to explicitText; leave it out without one`);
   }

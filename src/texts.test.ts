@@ -429,7 +429,7 @@ describe('extensions.ts refusal texts', () => {
     );
     refuses(
       one({ name: 'subjectInfoAccess' }),
-      'extensions[0].name "subjectInfoAccess" isn\'t an extension this version writes; use subjectAltName, keyUsage, extendedKeyUsage, basicConstraints, subjectKeyIdentifier, authorityKeyIdentifier, certificatePolicies, crlDistributionPoints, authorityInfoAccess, tlsFeature, nameConstraints, policyConstraints, inhibitAnyPolicy, or { oid, critical, der }',
+      'extensions[0].name "subjectInfoAccess" isn\'t an extension this version writes; use subjectAltName, keyUsage, extendedKeyUsage, basicConstraints, subjectKeyIdentifier, authorityKeyIdentifier, certificatePolicies, crlDistributionPoints, authorityInfoAccess, tlsFeature, nameConstraints, policyConstraints, inhibitAnyPolicy, microsoftTemplateInformation, microsoftTemplateName, microsoftApplicationPolicies, microsoftSid, ocspNoCheck, signedCertificateTimestamps, or { oid, critical, der }',
     );
   });
 
@@ -846,8 +846,8 @@ describe('content.ts refusal texts', () => {
 
   test('checkChallengePassword', () => {
     refuses(() => {
-      checkChallengePassword(STEP, 'é'.repeat(256));
-    }, 'attributes.challengePassword is longer than 255 characters (PKCS#9)');
+      checkChallengePassword(STEP, 'é'.repeat(8193));
+    }, 'attributes.challengePassword is longer than 16384 bytes as UTF-8; use a shorter one');
   });
 });
 
@@ -1040,7 +1040,7 @@ describe('0.2 refusal texts', () => {
     );
     converts(
       sign({ extensions: [{ name: 'issuingDistributionPoint', critical: true }] }),
-      `extensions[0].name "issuingDistributionPoint" isn't an extension a parse result names; use subjectAltName, keyUsage, extendedKeyUsage, basicConstraints, subjectKeyIdentifier, authorityKeyIdentifier, certificatePolicies, crlDistributionPoints, authorityInfoAccess, tlsFeature, nameConstraints, policyConstraints, inhibitAnyPolicy, or { oid, critical, der }`,
+      `extensions[0].name "issuingDistributionPoint" isn't an extension a parse result names; use subjectAltName, keyUsage, extendedKeyUsage, basicConstraints, subjectKeyIdentifier, authorityKeyIdentifier, certificatePolicies, crlDistributionPoints, authorityInfoAccess, tlsFeature, nameConstraints, policyConstraints, inhibitAnyPolicy, microsoftTemplateInformation, microsoftTemplateName, microsoftApplicationPolicies, microsoftSid, ocspNoCheck, signedCertificateTimestamps, or { oid, critical, der }`,
     );
     converts(
       sign({ versionDer: '02' }),

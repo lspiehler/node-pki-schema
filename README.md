@@ -107,6 +107,13 @@ const found = findExtension(parsed.extensions, 'keyUsage')?.extension;
 if (found && 'usages' in found) console.log(found.usages); // a raw one has oid and der instead
 ```
 
+Some extensions are typed though signing refuses them as options: a `pathLength` with `ca: false`, and a usage, policy or
+TLS feature listed twice. `signOptionsFrom` and `csrOptionsFrom` give those as der, so use them rather than copy an
+extension from a parse result into options ([ADR 0006](docs/adr/0006-more-parts-typed.md)).
+
+`attributes.challengePasswordEncoding` is the string type a CSR's challenge password was sent in. `csrOptionsFrom` keeps
+it, unless the password has characters that type doesn't allow. createCsr then chooses the type.
+
 A CSR's challenge password is a secret, and so is `attributes.other`, which can hold one: never log a parse result
 whole.
 
@@ -151,6 +158,23 @@ An attribute as `{ type, der }`, a general name as `{ type: 'raw', der }`, an ot
 extension as `{ oid, critical, der }` are raw forms: they are issued byte for byte, so a parse result signs back. An
 attribute's der is a value every OpenSSL 3.5 reads in a name, and any other is refused.
 
+## Extensions of Microsoft, OCSP and Certificate Transparency
+
+Besides RFC 5280's extensions, these have a name:
+
+| Name                           | What it holds                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `microsoftTemplateInformation` | `template`, the certificate template's object identifier, with `majorVersion` and `minorVersion`              |
+| `microsoftTemplateName`        | `templateName`, with `encoding` `'bmp'` (the default) or `'utf8'`                                             |
+| `microsoftApplicationPolicies` | `policies`, in the shape of certificatePolicies                                                               |
+| `microsoftSid`                 | `sid`, the account's security identifier as text, such as `S-1-5-21-1004336348-1177238915-682003330-1105`     |
+| `ocspNoCheck`                  | Nothing. An OCSP responder's certificate has it                                                               |
+| `signedCertificateTimestamps`  | `timestamps`, each with `logId`, `timestamp`, `algorithm`, `signature` and seldom `extensions`, hex for bytes |
+
+```js
+{ name: 'microsoftSid', sid: 'S-1-5-21-1004336348-1177238915-682003330-1105' }
+```
+
 ## What grows in minor releases
 
 New algorithms, extensions and error codes come in minor releases, so these unions get new members there, and the lists
@@ -163,6 +187,7 @@ and tables beside them (`HASHES`, `ERROR_CODES`, `EXTENSION_OIDS` and the like) 
 - `Extension`, `ParsedExtension` and `ExtensionName`, and `CrlExtension`
 - `GeneralName`, `ParsedGeneralName` and `OtherNameValue`
 - `SubjectType`, `ExtendedKeyUsage` and `TlsFeature`
+- The string types an `encoding` names, such as that of `UserNotice`
 
 A new member is not a breaking change here. Give a `switch` over one of them a `default` case, since one that relies on
 covering every member stops compiling (`never`) or falls through when a member is added. What a parse result gives as

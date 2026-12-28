@@ -3,9 +3,10 @@ import { describe, test } from 'node:test';
 import {
   CONTENT_OPTIONS,
   CSR_OPTIONS,
-  MAX_CHALLENGE_PASSWORD,
+  MAX_CHALLENGE_PASSWORD_BYTES,
   MAX_SERIAL_BYTES,
   checkChallengePassword,
+  checkChallengePasswordEncoding,
   checkContent,
   checkSerialNumber,
   checkValidity,
@@ -199,18 +200,18 @@ describe('onePem', () => {
 });
 
 describe('checkChallengePassword', () => {
-  test('takes up to 255 characters, counted as code points', () => {
+  test('takes up to 16384 bytes as UTF-8, far beyond the 255 characters of PKCS#9', () => {
     checkChallengePassword(STEP, 'chal $lenge "x" \\ y');
-    checkChallengePassword(STEP, 'x'.repeat(MAX_CHALLENGE_PASSWORD));
-    checkChallengePassword(STEP, '😀'.repeat(255));
-    assert.equal(MAX_CHALLENGE_PASSWORD, 255);
+    checkChallengePassword(STEP, 'x'.repeat(MAX_CHALLENGE_PASSWORD_BYTES));
+    checkChallengePassword(STEP, '😀'.repeat(4096));
+    assert.equal(MAX_CHALLENGE_PASSWORD_BYTES, 16384);
   });
 
-  test('refuses more than 255 characters', () => {
-    for (const value of ['x'.repeat(256), '😀'.repeat(256)]) {
+  test('refuses a longer one', () => {
+    for (const value of ['x'.repeat(16385), `${'😀'.repeat(4096)}x`]) {
       refuses(() => {
         checkChallengePassword(STEP, value);
-      }, /^sign certificate: attributes\.challengePassword is longer than 255 characters \(PKCS#9\)$/);
+      }, /^sign certificate: attributes\.challengePassword is longer than 16384 bytes as UTF-8; use a shorter one$/);
     }
   });
 
@@ -225,6 +226,59 @@ describe('checkChallengePassword', () => {
       checkChallengePassword(STEP, 'secret\npart');
     }, /attributes\.challengePassword contains a control character/);
     assert.ok(!error.message.includes('secret'));
+  });
+});
+
+describe('checkChallengePasswordEncoding', () => {
+  const check = (value: string | undefined, encoding: unknown) => () => {
+    checkChallengePasswordEncoding(STEP, value, encoding);
+  };
+
+  test('takes each string type for text it holds, and none', () => {
+    for (const [encoding, value] of [
+      ['printable', "Az09 '()+,-./:=?"],
+      ['ia5', 'a_b@c'],
+      ['utf8', 'é😀'],
+      ['universal', 'é😀'],
+      ['teletex', 'é\u00ff'],
+      ['bmp', 'é\uffff'],
+      ['numeric', '12 34'],
+      [undefined, 'é😀'],
+      [undefined, undefined],
+    ] as const) {
+      check(value, encoding)();
+    }
+  });
+
+  test('refuses text the type cannot hold, without repeating it', () => {
+    for (const [encoding, value] of [
+      ['printable', 'sec_ret'],
+      ['ia5', 'secrét'],
+      ['teletex', 'sec\u0100ret'],
+      ['bmp', 'sec😀ret'],
+      ['numeric', '12a'],
+    ] as const) {
+      const error = refuses(
+        check(value, encoding),
+        new RegExp(
+          `^sign certificate: attributes\\.challengePassword has characters its encoding ${encoding} can't hold; use challengePasswordEncoding utf8, or leave it out$`,
+        ),
+      );
+      assert.ok(!error.message.includes(value));
+    }
+  });
+
+  test('refuses an unknown type, and one without a password', () => {
+    for (const encoding of ['visible', '', 1, null, 'toString']) {
+      refuses(
+        check('x', encoding),
+        /attributes\.challengePasswordEncoding must be utf8, printable, ia5, teletex, bmp, universal, numeric, or left out$/,
+      );
+    }
+    refuses(
+      check(undefined, 'utf8'),
+      /attributes\.challengePasswordEncoding applies to challengePassword; leave it out without one$/,
+    );
   });
 });
 

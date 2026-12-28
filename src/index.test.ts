@@ -13,10 +13,13 @@ import * as internal from './internal.ts';
 import * as keyEncryption from './key-encryption.ts';
 import * as key from './key.ts';
 import * as locations from './locations.ts';
+import * as microsoft from './microsoft.ts';
 import * as names from './names.ts';
 import * as parsed from './parsed.ts';
 import * as policies from './policies.ts';
+import * as refusedForms from './refused-forms.ts';
 import * as subject from './subject.ts';
+import * as timestamps from './timestamps.ts';
 
 // The public names (ADR 0005). Removing or renaming one breaks consumers, so a change here is deliberate and goes in the
 // changelog. internal.ts has no such list, since it promises nothing.
@@ -121,10 +124,12 @@ const PUBLIC_TYPES = [
   'SignOptions',
   'SignatureChoice',
   'SignatureOptions',
+  'SignedCertificateTimestamp',
   'SlhDsaAlgorithm',
   'StringEncoding',
   'Subject',
   'SubjectType',
+  'TemplateNameEncoding',
   'TextAttribute',
   'TlsFeature',
   'UserNotice',
@@ -176,10 +181,13 @@ describe('the entry points', () => {
       key,
       keyEncryption,
       locations,
+      microsoft,
       names,
       parsed,
       policies,
+      refusedForms,
       subject,
+      timestamps,
     };
     const both: Record<string, unknown> = { ...index, ...internal };
     for (const [name, module] of Object.entries(modules)) {

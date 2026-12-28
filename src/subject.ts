@@ -1,4 +1,5 @@
 import { Refusal } from './errors.ts';
+import { derLength } from './der.ts';
 import { checkAscii, checkDerElement, checkFields, checkText, isHex, isOid, shown } from './checks.ts';
 
 /**
@@ -319,14 +320,6 @@ export function orderSubject(subject: Subject, ordering: Ordering): Subject {
     .map((rdn, index) => ({ rdn, index, rank: rank(rdn) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map(({ rdn }) => rdn);
-}
-
-/** A DER length's octets */
-function derLength(length: number): Buffer {
-  if (length < 0x80) return Buffer.from([length]);
-  const octets: number[] = [];
-  for (let rest = length; rest > 0; rest = Math.floor(rest / 256)) octets.unshift(rest % 256);
-  return Buffer.from([0x80 | octets.length, ...octets]);
 }
 
 // the string types whose octets are one character each, as OpenSSL reads them (ASN1_STRING_to_UTF8 reads each octet as

@@ -45,7 +45,13 @@ describe('option lists', () => {
       signal: true,
     } satisfies Record<keyof CreateCsrOptions, true>;
     assert.deepEqual([...content.CONTENT_OPTIONS].sort(), Object.keys(contentFields).sort());
+    const attributeFields = {
+      challengePassword: true,
+      challengePasswordEncoding: true,
+      unstructuredName: true,
+    } satisfies Record<keyof NonNullable<CreateCsrOptions['attributes']>, true>;
     assert.deepEqual([...content.CSR_OPTIONS].sort(), Object.keys(csrFields).sort());
+    assert.deepEqual([...content.CSR_ATTRIBUTE_OPTIONS].sort(), Object.keys(attributeFields).sort());
     // a missing field fails the Record, an extra one the excess property check
     const signOnly = { csr: true, ca: true } satisfies Record<
       Exclude<keyof SignOptions, keyof CertificateContent>,
@@ -226,9 +232,11 @@ describe('refusal texts', () => {
     'constraints.ts: prefix': 2,
     'constraints.ts: formatBits(addressBits & mask, family)': 1,
     'constraints.ts: MAX_SKIP_CERTS': 1,
-    'content.ts: path': 2,
+    'content.ts: path': 4,
     'content.ts: what': 1,
-    'content.ts: MAX_CHALLENGE_PASSWORD': 1,
+    'content.ts: MAX_CHALLENGE_PASSWORD_BYTES': 1,
+    "content.ts: Object.keys(STRING_TAGS).join(', ')": 1,
+    'content.ts: encoding': 1,
     'crl.ts: path': 17,
     'crl.ts: fix': 2,
     'crl.ts: at': 10,
@@ -296,6 +304,8 @@ describe('refusal texts', () => {
     'locations.ts: at': 2,
     "locations.ts: ACCESS_METHODS.join(', ')": 1,
     "locations.ts: CRL_REASONS.join(', ')": 1,
+    'microsoft.ts: path': 4,
+    'microsoft.ts: field': 1,
     'names.ts: path': 7,
     'names.ts: der.slice(0, 2)': 1,
     "names.ts: GENERAL_NAME_TYPES.join(', ')": 1,
@@ -312,10 +322,11 @@ describe('refusal texts', () => {
     'parsed.ts: path': 12,
     'parsed.ts: MAX_DER_BYTES': 1,
     'parsed.ts: name': 1,
+    "parsed.ts: Object.keys(STRING_TAGS).join(', ')": 1,
     "parsed.ts: OTHER_NAME_KINDS.join(', ')": 1,
     "parsed.ts: Object.keys(EXTENSION_FIELDS).join(', ')": 1,
     'policies.ts: path': 3,
-    'policies.ts: at': 6,
+    'policies.ts: at': 7,
     'policies.ts: oid': 1,
     'policies.ts: length': 1,
     'policies.ts: MAX_DISPLAY_TEXT': 1,
@@ -331,6 +342,10 @@ describe('refusal texts', () => {
     "subject.ts: SUBJECT_TYPES.join(', ')": 1,
     "subject.ts: Object.keys(STRING_TAGS).join(', ')": 1,
     'subject.ts: encoding': 1,
+    'timestamps.ts: path': 2,
+    'timestamps.ts: at': 5,
+    "timestamps.ts: Object.keys(TIMESTAMP_ALGORITHMS).join(' or ')": 1,
+    'timestamps.ts: MAX_TLS_VECTOR': 1,
   };
 
   test("show a caller's value only through shown() or quoted()", () => {
