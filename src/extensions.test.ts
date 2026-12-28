@@ -65,6 +65,22 @@ const EXAMPLES: Record<ExtensionName, Extension> = {
   nameConstraints: { name: 'nameConstraints', permitted: [{ type: 'dns', value: 'example.com' }] },
   policyConstraints: { name: 'policyConstraints', requireExplicitPolicy: 0 },
   inhibitAnyPolicy: { name: 'inhibitAnyPolicy', skipCerts: 0 },
+  microsoftTemplateInformation: {
+    name: 'microsoftTemplateInformation',
+    template: '1.3.6.1.4.1.311.21.8.1.2.3',
+    majorVersion: 100,
+    minorVersion: 4,
+  },
+  microsoftTemplateName: { name: 'microsoftTemplateName', templateName: 'Machine' },
+  microsoftApplicationPolicies: { name: 'microsoftApplicationPolicies', policies: [{ oid: '1.3.6.1.5.5.7.3.2' }] },
+  microsoftSid: { name: 'microsoftSid', sid: 'S-1-5-21-1004336348-1177238915-682003330-1105' },
+  ocspNoCheck: { name: 'ocspNoCheck' },
+  signedCertificateTimestamps: {
+    name: 'signedCertificateTimestamps',
+    timestamps: [
+      { logId: 'ab'.repeat(32), timestamp: '2026-12-17T18:00:00.123Z', algorithm: 'ecdsa', signature: '3003020101' },
+    ],
+  },
 };
 
 const NAMES = Object.keys(EXTENSION_OIDS) as ExtensionName[];
@@ -143,7 +159,7 @@ describe('checkExtensions', () => {
       const extension = { ...EXAMPLES[name], extra: 1 };
       const list = CA_ONLY_EXTENSIONS.includes(name) ? [CA, extension] : [extension];
       const at = list.length - 1;
-      refuses(list, new RegExp(`extensions\\[${at}\\] has no option "extra"; the options are name, critical, `));
+      refuses(list, new RegExp(`extensions\\[${at}\\] has no option "extra"; the options are name, critical`));
     }
     refuses(
       [{ oid: '1.2.3.4', critical: false, der: '0500', name2: 'x' }],

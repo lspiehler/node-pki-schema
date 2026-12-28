@@ -34,29 +34,38 @@ function changeEverything(item: unknown): void {
 const SPKI =
   '3059301306072a8648ce3d020106082a8648ce3d0301070342000495cb447d81da080e828a848d4ab9e01a40656d779347a3a69443d8cdd53cc812d407028569110cb9f086b38b85ca495d559f57008baecc7e8548d97abc2e0efd';
 
-// the certificate template information a template adds (1.3.6.1.4.1.311.21.7): template 1.3.6.1.4.1.311.21.8.1.2.3,
-// version 100.4
-const TEMPLATE = '3014060c2b0601040182371508010203020164020104';
+// the certificate template information a template adds, version 100.4
+const TEMPLATE = {
+  name: 'microsoftTemplateInformation',
+  critical: false,
+  template: '1.3.6.1.4.1.311.21.8.1.2.3',
+  majorVersion: 100,
+  minorVersion: 4,
+} as const;
 
-// application policies (1.3.6.1.4.1.311.21.10): clientAuth, serverAuth
-const APPLICATION_POLICIES = '3018300a06082b06010505070302300a06082b06010505070301';
+// clientAuth, serverAuth
+const APPLICATION_POLICIES = {
+  name: 'microsoftApplicationPolicies',
+  critical: false,
+  policies: [{ oid: '1.3.6.1.5.5.7.3.2' }, { oid: '1.3.6.1.5.5.7.3.1' }],
+} satisfies ParsedExtension;
 
 const CDP_URI = 'ldap:///CN=Example%20Issuing%20CA,CN=ca01,CN=CDP,CN=Public%20Key%20Services,DC=example,DC=com';
 const AIA_URI = 'ldap:///CN=Example%20Issuing%20CA,CN=AIA,CN=Public%20Key%20Services,DC=example,DC=com';
 
 /**
  * A computer certificate as AD CS issues it: PrintableString where it can, a UPN
- * ending in $ before the DNS name, a critical subjectAltName on a named subject, and a template's custom extensions.
+ * ending in $ before the DNS name, a critical subjectAltName on a named subject, and Microsoft's extensions for its template.
  * The serial, keys and identifiers are illustrative.
  */
 const COMPUTER: ParsedCertificate = {
   subject: [[{ type: 'commonName', value: 'ws01.example.com', encoding: 'printable' }]],
   validity: { notBefore: '2026-12-24T15:00:00Z', notAfter: '2027-12-24T15:00:00Z' },
   extensions: [
-    { oid: '1.3.6.1.4.1.311.21.7', critical: false, der: TEMPLATE },
+    TEMPLATE,
     { name: 'extendedKeyUsage', critical: false, usages: ['clientAuth', 'serverAuth'] },
     { name: 'keyUsage', critical: true, usages: ['digitalSignature', 'keyEncipherment'] },
-    { oid: '1.3.6.1.4.1.311.21.10', critical: false, der: APPLICATION_POLICIES },
+    APPLICATION_POLICIES,
     {
       name: 'subjectAltName',
       critical: true,
@@ -95,10 +104,10 @@ const COMPUTER_OPTIONS: Required<Pick<CertificateContent, 'subject' | 'validity'
   subject: [[{ type: 'commonName', value: 'ws01.example.com', encoding: 'printable' }]],
   validity: { notBefore: '2026-12-24T15:00:00Z', notAfter: '2027-12-24T15:00:00Z' },
   extensions: [
-    { oid: '1.3.6.1.4.1.311.21.7', critical: false, der: TEMPLATE },
+    TEMPLATE,
     { name: 'extendedKeyUsage', critical: false, usages: ['clientAuth', 'serverAuth'] },
     { name: 'keyUsage', critical: true, usages: ['digitalSignature', 'keyEncipherment'] },
-    { oid: '1.3.6.1.4.1.311.21.10', critical: false, der: APPLICATION_POLICIES },
+    APPLICATION_POLICIES,
     {
       name: 'subjectAltName',
       critical: true,
@@ -123,7 +132,7 @@ const COMPUTER_OPTIONS: Required<Pick<CertificateContent, 'subject' | 'validity'
 const COMPUTER_CSR: ParsedCsr = {
   subject: [[{ type: 'commonName', value: 'ws01.example.com', encoding: 'utf8' }]],
   requestedExtensions: [
-    { oid: '1.3.6.1.4.1.311.20.2', critical: false, der: '1e0e004d0061006300680069006e0065' },
+    { name: 'microsoftTemplateName', critical: false, templateName: 'Machine', encoding: 'bmp' },
     { name: 'subjectAltName', critical: false, names: [{ type: 'dns', value: 'ws01.example.com' }] },
     { name: 'keyUsage', critical: true, usages: ['digitalSignature', 'keyEncipherment'] },
   ],
@@ -625,7 +634,7 @@ describe('csrOptionsFrom', () => {
     assert.deepEqual(options, {
       subject: [[{ type: 'commonName', value: 'ws01.example.com', encoding: 'utf8' }]],
       extensions: [
-        { oid: '1.3.6.1.4.1.311.20.2', critical: false, der: '1e0e004d0061006300680069006e0065' },
+        { name: 'microsoftTemplateName', critical: false, templateName: 'Machine', encoding: 'bmp' },
         { name: 'subjectAltName', critical: false, names: [{ type: 'dns', value: 'ws01.example.com' }] },
         { name: 'keyUsage', critical: true, usages: ['digitalSignature', 'keyEncipherment'] },
       ],
@@ -646,6 +655,28 @@ describe('csrOptionsFrom', () => {
     assert.deepEqual(csrOptionsFrom({ ...parsed, attributes: { unstructuredName: 'ws01', other: [] } }).attributes, {
       unstructuredName: 'ws01',
     });
+  });
+
+  test("keeps the challenge password's string type, unless the type doesn't allow its characters", () => {
+    const password = (attributes: object) =>
+      csrOptionsFrom({ ...COMPUTER_CSR, attributes: { ...attributes, other: [] } }).attributes;
+    for (const [challengePassword, challengePasswordEncoding] of [
+      ['secret', 'printable'],
+      ['sécret', 'bmp'],
+      ['x'.repeat(5000), 'printable'],
+    ]) {
+      const attributes = { challengePassword, challengePasswordEncoding };
+      assert.deepEqual(password(attributes), attributes);
+    }
+    assert.deepEqual(password({ challengePassword: 'sec_ret', challengePasswordEncoding: 'printable' }), {
+      challengePassword: 'sec_ret',
+    });
+    assert.throws(
+      () => password({ challengePassword: 'secret', challengePasswordEncoding: 'visible' }),
+      (error: unknown) =>
+        error instanceof Refusal &&
+        /^convert parse result: attributes\.challengePasswordEncoding must be utf8, .*, numeric$/.test(error.message),
+    );
   });
 });
 

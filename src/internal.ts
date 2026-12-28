@@ -52,6 +52,7 @@ export { MAX_DISPLAY_TEXT, POLICY_QUALIFIER_OIDS, checkPolicies } from './polici
 export { ACCESS_METHODS, ACCESS_METHOD_OIDS, checkAccess, checkPoints, checkReasons } from './locations.ts';
 export {
   CA_ONLY_EXTENSIONS,
+  extendedKeyUsageOid,
   MAX_KEY_IDENTIFIER,
   defaultCritical,
   isKeyIdentifier,
@@ -87,9 +88,12 @@ export {
 export {
   CONTENT_OPTIONS,
   CSR_OPTIONS,
-  MAX_CHALLENGE_PASSWORD,
+  CSR_ATTRIBUTE_OPTIONS,
+  MAX_CHALLENGE_PASSWORD_BYTES,
   MAX_SERIAL_BYTES,
   checkChallengePassword,
+  checkChallengePasswordEncoding,
+  holdsText,
   checkContent,
   checkSerialNumber,
   checkTime,
@@ -119,5 +123,15 @@ export {
   signatureAlgorithmFrom,
   modulusBits,
 } from './algorithms.ts';
+export {
+  MAX_UINT32,
+  TEMPLATE_NAME_ENCODINGS,
+  checkSid,
+  checkTemplateInformation,
+  checkTemplateName,
+  isSid,
+} from './microsoft.ts';
+export { MAX_TLS_VECTOR, TIMESTAMP_ALGORITHMS, checkTimestamps, timestampOctets, timestampText } from './timestamps.ts';
+export { refusedFormDer } from './refused-forms.ts';
 export { rawStandIn, signingAttribute, signingExtension, withRawStandIns } from './parsed.ts';
 export type { NameValueOracle, NameValueOutcome, NameValueRow } from './name-value-oracle.ts';

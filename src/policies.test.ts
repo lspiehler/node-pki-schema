@@ -95,7 +95,14 @@ describe('checkPolicies', () => {
 
   test('refuses an encoding that is unknown, cannot hold the text, or has no text', () => {
     refuses(notice({ explicitText: 'é', encoding: 'visible' }), /explicitText must be ASCII: its encoding is visible/);
-    refuses(notice({ explicitText: 'x', encoding: 'bmp' }), /userNotice\.encoding must be utf8 or visible/);
+    refuses(notice({ explicitText: 'x', encoding: 'ia5' }), /userNotice\.encoding must be utf8 or visible or bmp/);
+    refuses(
+      notice({ explicitText: 'a😀', encoding: 'bmp' }),
+      /explicitText has a character beyond U\+FFFF, which a BMPString can't hold; use encoding utf8/,
+    );
+    checkPolicies(STEP, 'policies', [
+      { oid: '1.2.3', qualifiers: [{ userNotice: { explicitText: 'é\uffff', encoding: 'bmp' } }] },
+    ]);
     refuses(
       notice({ organization: 'O', encoding: 'visible' }),
       /userNotice\.encoding applies to explicitText; leave it out without one/,

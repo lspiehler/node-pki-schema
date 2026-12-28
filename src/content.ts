@@ -1,9 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { Refusal } from './errors.ts';
-import { checkChoice, checkFields, checkText, isHex, isTime } from './checks.ts';
+import { checkChoice, checkFields, checkText, isAscii, isHex, isTime } from './checks.ts';
 import { checkExtensions, type Extension, type ExtensionTarget } from './extensions.ts';
 import type { KeyReference, SignatureOptions } from './key.ts';
-import { checkSubject, orderSubject, type Ordering, type StringEncoding, type Subject } from './subject.ts';
+import {
+  PRINTABLE,
+  checkSubject,
+  isParsedEncoding,
+  STRING_TAGS,
+  orderSubject,
+  type Ordering,
+  type ParsedEncoding,
+  type StringEncoding,
+  type Subject,
+} from './subject.ts';
 
 /** When the certificate is valid: UTC times to the second, such as 2026-12-17T18:00:00Z */
 export interface Validity {
@@ -62,8 +72,10 @@ export interface CreateCsrOptions {
   extensions?: Extension[];
   /** written as PrintableString or UTF8String, as stringEncoding decides for the subject */
   attributes?: {
-    /** a secret: never in a recipe or in error messages; at most 255 characters */
+    /** a secret: never in a recipe or in error messages; at most 16384 bytes as UTF-8 */
     challengePassword?: string;
+    /** the string type to write the challenge password as, when stringEncoding wouldn't choose it */
+    challengePasswordEncoding?: ParsedEncoding;
     unstructuredName?: string;
   };
   /** subject and extension order; default 'recommended' (subjectAltName names always keep their order) */
@@ -203,15 +215,69 @@ export function onePem(step: string, path: string, value: unknown, label: RegExp
   throw new Refusal(step, `${path} must be one ${what} in PEM form, without other PEM blocks`);
 }
 
-/** PKCS#9's upper bound for a challenge password (ub-challengePassword), in characters */
-export const MAX_CHALLENGE_PASSWORD = 255;
+/** The fields of CreateCsrOptions' attributes */
+export const CSR_ATTRIBUTE_OPTIONS: readonly string[] = [
+  'challengePassword',
+  'challengePasswordEncoding',
+  'unstructuredName',
+];
+
+/**
+ * The longest challenge password, in bytes as UTF-8. PKCS#9 says 255 characters, but SCEP servers hand out signed ones
+ * of several thousand, and OpenSSL has no limit of its own. This one fits the environment variable
+ * node-openssl-cert3 passes it in on every system, and the 64 KiB OpenSSL reads one into (ADR 0006 decision 6)
+ */
+export const MAX_CHALLENGE_PASSWORD_BYTES = 16384;
 
 export function checkChallengePassword(step: string, value: unknown): asserts value is string {
   checkText(step, 'attributes.challengePassword', value);
-  if (Array.from(value).length > MAX_CHALLENGE_PASSWORD) {
+  if (Buffer.byteLength(value, 'utf8') > MAX_CHALLENGE_PASSWORD_BYTES) {
     throw new Refusal(
       step,
-      `attributes.challengePassword is longer than ${MAX_CHALLENGE_PASSWORD} characters (PKCS#9)`,
+      `attributes.challengePassword is longer than ${MAX_CHALLENGE_PASSWORD_BYTES} bytes as UTF-8; use a shorter one`,
+    );
+  }
+}
+
+/**
+ * Whether the string type may hold the text, which is well-formed, by the rules OpenSSL writes it by. A reader gives a
+ * string's characters whether or not its type allows them (readStringValue)
+ */
+export function holdsText(encoding: ParsedEncoding, text: string): boolean {
+  switch (encoding) {
+    case 'printable':
+      return PRINTABLE.test(text);
+    case 'numeric':
+      return /^[0-9 ]*$/.test(text);
+    case 'ia5':
+      return isAscii(text);
+    case 'teletex':
+      return !/[\u0100-\uffff]/.test(text);
+    case 'bmp':
+      return !/[\uD800-\uDFFF]/.test(text);
+    default:
+      return true;
+  }
+}
+
+/** Checks the string type asked for a challenge password checkChallengePassword took; a refusal never shows it */
+export function checkChallengePasswordEncoding(
+  step: string,
+  value: string | undefined,
+  encoding: unknown,
+): asserts encoding is ParsedEncoding | undefined {
+  const path = 'attributes.challengePasswordEncoding';
+  if (encoding === undefined) return;
+  if (!isParsedEncoding(encoding)) {
+    throw new Refusal(step, `${path} must be ${Object.keys(STRING_TAGS).join(', ')}, or left out`);
+  }
+  if (value === undefined) {
+    throw new Refusal(step, `${path} applies to challengePassword; leave it out without one`);
+  }
+  if (!holdsText(encoding, value)) {
+    throw new Refusal(
+      step,
+      `attributes.challengePassword has characters its encoding ${encoding} can't hold; use challengePasswordEncoding utf8, or leave it out`,
     );
   }
 }

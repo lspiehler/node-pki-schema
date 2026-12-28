@@ -5,8 +5,11 @@ import { checkAscii, checkChoice, checkFields, checkOid, checkText } from './che
 export interface UserNotice {
   /** at most 200 characters */
   explicitText?: string;
-  /** explicitText's string type; default 'utf8', as RFC 5280 asks. 'visible' (VisibleString) holds only ASCII */
-  encoding?: 'utf8' | 'visible';
+  /**
+   * explicitText's string type; default 'utf8', as RFC 5280 asks. 'visible' (VisibleString) holds only ASCII, and 'bmp'
+   * (BMPString) characters up to U+FFFF: RFC 5280 says CAs must not use either, and older certificates have both
+   */
+  encoding?: 'utf8' | 'visible' | 'bmp';
   /** written as IA5String, so ASCII only; at most 200 characters */
   organization?: string;
   /** the organization's notice numbers; left out, the certificate holds an empty list */
@@ -69,10 +72,16 @@ function checkQualifier(step: string, path: string, qualifier: unknown): void {
   if (explicitText === undefined && organization === undefined) {
     throw new Refusal(step, `${at} must have an explicitText, an organization, or both`);
   }
-  const encoding = checkChoice(step, `${at}.encoding`, notice.encoding, ['utf8', 'visible'], 'utf8');
+  const encoding = checkChoice(step, `${at}.encoding`, notice.encoding, ['utf8', 'visible', 'bmp'], 'utf8');
   if (explicitText !== undefined) {
     checkDisplayText(step, `${at}.explicitText`, explicitText);
     if (encoding === 'visible') checkAscii(step, `${at}.explicitText`, explicitText, 'its encoding is visible');
+    if (encoding === 'bmp' && /[\uD800-\uDFFF]/.test(explicitText)) {
+      throw new Refusal(
+        step,
+        `${at}.explicitText has a character beyond U+FFFF, which a BMPString can't hold; use encoding utf8`,
+      );
+    }
   } else if (notice.encoding !== undefined) {
     throw new Refusal(step, `${at}.encoding applies to explicitText; leave it out without one`);
   }

@@ -1,6 +1,6 @@
 # ADR 0003: The parse-result shapes
 
-Status: accepted, 2026-12-24
+Status: accepted, 2026-12-24. [ADR 0006](0006-more-parts-typed.md) types more parts than decision 5 says
 
 ## Context
 
@@ -78,6 +78,8 @@ wins.
    ask for one DER element of at most 64 KiB, so `signOptionsFrom` refuses such a part (decision 6), and the parse
    never does. Rules about the list as a whole (an extension twice, a CA-only extension without basicConstraints ca
    true) never make a part raw: such a result is given as read, and signing refuses it with its usual message.
+   Since ADR 0006 a policy notice in a BMPString is typed, and so are a path length without cA and a list with an item
+   twice, which `signOptionsFrom` gives as der.
 
    What signing writes, so what a typed form stands for (every INTEGER minimal, every BIT STRING without trailing zero
    bits and with its unused-bits count as small as it can be):
