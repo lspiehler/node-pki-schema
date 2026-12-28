@@ -58,7 +58,8 @@ itself:
    use it. It is an option all the same, as VisibleString already was, so that such a certificate signs back.
 5. **The challenge password has its string type beside it.** A parse result gives `challengePasswordEncoding`, one of
    the seven types of `STRING_TAGS`, exactly when it gives `challengePassword`. `CreateCsrOptions.attributes` takes it,
-   so a CSR made again has the same bytes in its password. Readers give a string's characters whether or not its type
+   so a CSR made again has the same bytes in its password, or their DER where the CSR had its length or tag written
+   longer, which reads as the same text, as in a subject (ADR 0003 decision 5). Readers give a string's characters whether or not its type
    allows them, as OpenSSL does, and clients do send an underscore in a PrintableString. Signing writes no such string,
    so `csrOptionsFrom` leaves the encoding out there: the password is the same text in the type createCsr chooses.
    Refusing instead would refuse a CSR that could be made again before. unstructuredName has no such field, since no

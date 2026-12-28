@@ -187,6 +187,7 @@ and tables beside them (`HASHES`, `ERROR_CODES`, `EXTENSION_OIDS` and the like) 
 - `Extension`, `ParsedExtension` and `ExtensionName`, and `CrlExtension`
 - `GeneralName`, `ParsedGeneralName` and `OtherNameValue`
 - `SubjectType`, `ExtendedKeyUsage` and `TlsFeature`
+- The string types an `encoding` names, such as that of `UserNotice`
 
 A new member is not a breaking change here. Give a `switch` over one of them a `default` case, since one that relies on
 covering every member stops compiling (`never`) or falls through when a member is added. What a parse result gives as

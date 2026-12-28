@@ -345,7 +345,6 @@ describe('refusal texts', () => {
     'timestamps.ts: path': 2,
     'timestamps.ts: at': 5,
     "timestamps.ts: Object.keys(TIMESTAMP_ALGORITHMS).join(' or ')": 1,
-    'timestamps.ts: octets': 1,
     'timestamps.ts: MAX_TLS_VECTOR': 1,
   };
 

@@ -38,7 +38,8 @@ export function checkPolicies(step: string, path: string, policies: unknown): as
     throw new Refusal(step, `${path} must be a non-empty list, such as [{ oid: '2.23.140.1.2.1' }]`);
   }
   const seen = new Set<string>();
-  policies.forEach((policy: unknown, i) => {
+  // Array.from gives a missing item as undefined, which is refused, where forEach passes over it
+  Array.from(policies).forEach((policy: unknown, i) => {
     const at = `${path}[${i}]`;
     const { oid, qualifiers } = checkFields(step, at, policy, ['oid', 'qualifiers']);
     checkOid(step, `${at}.oid`, oid);
@@ -50,7 +51,7 @@ export function checkPolicies(step: string, path: string, policies: unknown): as
     if (!Array.isArray(qualifiers) || qualifiers.length === 0) {
       throw new Refusal(step, `${at}.qualifiers must be a non-empty list, or left out`);
     }
-    qualifiers.forEach((qualifier: unknown, j) => {
+    Array.from(qualifiers).forEach((qualifier: unknown, j) => {
       checkQualifier(step, `${at}.qualifiers[${j}]`, qualifier);
     });
   });

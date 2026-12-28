@@ -677,6 +677,10 @@ describe('csrOptionsFrom', () => {
         error instanceof Refusal &&
         /^convert parse result: attributes\.challengePasswordEncoding must be utf8, .*, numeric$/.test(error.message),
     );
+    assert.throws(
+      () => password({ challengePasswordEncoding: 'printable' }),
+      /attributes\.challengePasswordEncoding is the string type of challengePassword; leave it out without one$/,
+    );
   });
 });
 

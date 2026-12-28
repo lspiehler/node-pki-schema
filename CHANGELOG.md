@@ -9,14 +9,16 @@ Readers type more of what certificates and CSRs hold ([ADR 0006](docs/adr/0006-m
 
 - New named extensions, for signing and in parse results: `microsoftTemplateInformation`, `microsoftTemplateName`,
   `microsoftApplicationPolicies`, `microsoftSid`, `ocspNoCheck` and `signedCertificateTimestamps`. A parse result gives
-  them by name where it gave `{ oid, critical, der }`, so look them up with `findExtension`. With `ordering:
-'recommended'` they come after subjectAltName and before other custom extensions
-- A parse result types a path length without `ca: true`, and a usage, policy or TLS feature listed twice. Signing
+  them by name where it gave `{ oid, critical, der }`, so look them up with `findExtension`
+- **Breaking**: with `ordering: 'recommended'` those six, given as `{ oid, critical, der }` too, come after
+  subjectAltName and before other custom extensions. They kept the order given among the custom ones before
+- **Breaking**: a parse result types a path length without `ca: true`, and a usage, policy or TLS feature listed twice. Signing
   refuses them as options, as before, and `signOptionsFrom` and `csrOptionsFrom` give them as der, so they sign back to
-  the same bytes
-- A policy notice's `encoding` can be `'bmp'`
+  the same bytes. A parse result's own extensions given to signing as they are were taken before, and are refused now
+- A policy notice's `encoding` can be `'bmp'`, in parse results too, where such a notice made the whole extension raw
 - `challengePasswordEncoding`, the string type of a challenge password, in `CreateCsrOptions` and in parse results
-- A challenge password can have up to 16,384 bytes as UTF-8. It was 255 characters
+- A challenge password can have up to 16,384 bytes as UTF-8. It was 255 characters,
+  and a parse result had a longer one in `attributes.other`
 - For node-openssl-cert3 and node-pki-signer2: `MAX_CHALLENGE_PASSWORD` is `MAX_CHALLENGE_PASSWORD_BYTES` now, counted
   in bytes
 

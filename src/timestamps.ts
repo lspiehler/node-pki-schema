@@ -26,10 +26,6 @@ export const MAX_TLS_VECTOR = 0xffff;
 // version, logId, timestamp, the length of the extensions, the two algorithm numbers and the length of the signature
 const FIXED_OCTETS = 1 + 32 + 8 + 2 + 2 + 2;
 
-/** The octets of a timestamp as TLS writes it, without the length in front */
-const timestampLength = ({ extensions = '', signature }: SignedCertificateTimestamp): number =>
-  FIXED_OCTETS + extensions.length / 2 + signature.length / 2;
-
 export function checkTimestamps(
   step: string,
   path: string,
@@ -39,7 +35,8 @@ export function checkTimestamps(
     throw new Refusal(step, `${path} must be a non-empty list of signed certificate timestamps`);
   }
   let octets = 0;
-  timestamps.forEach((given: unknown, i) => {
+  for (let i = 0; i < timestamps.length; i++) {
+    const given: unknown = timestamps[i];
     const at = `${path}[${i}]`;
     const fields = checkFields(step, at, given, ['logId', 'timestamp', 'extensions', 'algorithm', 'signature']);
     const { logId, timestamp, extensions, algorithm, signature } = fields;
@@ -61,13 +58,14 @@ export function checkTimestamps(
     if (typeof signature !== 'string' || !isHex(signature)) {
       throw new Refusal(step, `${at}.signature must be hex in whole bytes`);
     }
-    octets += 2 + timestampLength(given as SignedCertificateTimestamp);
-  });
-  if (octets > MAX_TLS_VECTOR) {
-    throw new Refusal(
-      step,
-      `${path} takes ${octets} bytes, and the list holds at most ${MAX_TLS_VECTOR}; list fewer timestamps`,
-    );
+    // each has its length in front, in 2 octets
+    octets += 2 + FIXED_OCTETS + ((extensions?.length ?? 0) + signature.length) / 2;
+    if (octets > MAX_TLS_VECTOR) {
+      throw new Refusal(
+        step,
+        `${path} takes over ${MAX_TLS_VECTOR} bytes, the most the list holds; list fewer timestamps`,
+      );
+    }
   }
 }
 

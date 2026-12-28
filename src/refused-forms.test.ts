@@ -92,6 +92,28 @@ describe('an extension signing refuses typed', () => {
     });
   }
 
+  test('numbers and identifiers at the edges of their DER, and what the check takes as left out', () => {
+    const features = [127, 128, 255, 256, 32767, 32768, 65535, 127];
+    assert.equal(
+      refusedFormDer({ name: 'tlsFeature', features: ['status_request_v2', ...features] }),
+      seq(...[17, ...features].map((feature) => integer(BigInt(feature)))).toString('hex'),
+    );
+    const usages = ['2.999', '2.999.3', '2.39', '2.40', '1.39.127', '1.39.128', '2.999'];
+    assert.equal(
+      refusedFormDer({ name: 'extendedKeyUsage', usages }),
+      `301c06028837060388370306017706017806024f7f06034f810006028837`,
+    );
+    const userNotice = { explicitText: 'é' };
+    const policy = { oid: '1.2.3', qualifiers: [{ cps: undefined, userNotice }] };
+    assert.equal(
+      refusedFormDer({ name: 'certificatePolicies', policies: [policy, { oid: '1.2.3' }] } as never),
+      seq(
+        seq(oid('1.2.3'), seq(seq(oid('1.3.6.1.5.5.7.2.2'), seq(tlv(0x0c, Buffer.from('é')))))),
+        seq(oid('1.2.3')),
+      ).toString('hex'),
+    );
+  });
+
   test('a long list keeps its bytes, with a length in the long form', () => {
     const usages = Array.from({ length: 200 }, () => 'clientAuth');
     const der = seq(...usages.map(() => oid('1.3.6.1.5.5.7.3.2')));
@@ -108,6 +130,8 @@ describe('an extension signing refuses typed', () => {
       () => convert({ name: 'extendedKeyUsage', critical: false, usages }),
       /^Refusal: convert parse result: extension isn't one DER element of at most 65536 bytes/,
     );
+    // more items than der holds of any size aren't written at all, and signing's own check refuses the list
+    assert.equal(refusedFormDer({ name: 'tlsFeature', features: Array.from({ length: 21846 }, () => 5) }), undefined);
   });
 
   test('signOptionsFrom gives it so, and leaves the others typed', () => {
@@ -142,6 +166,9 @@ describe('an extension that stays as it is', () => {
     for (const extension of [
       { name: 'basicConstraints', ca: false, pathLength: -1 },
       { name: 'basicConstraints', ca: 'no', pathLength: 1 },
+      { name: 'basicConstraints', pathLength: 1 },
+      { name: 'basicConstraints', ca: null, pathLength: 1 },
+      { name: 'basicConstraints', ca: 0, pathLength: 1 },
       { name: 'extendedKeyUsage', usages: [] },
       { name: 'extendedKeyUsage', usages: 'clientAuth' },
       { name: 'extendedKeyUsage', usages: ['clientAuth', 'clientAuth', 'x'] },
@@ -151,6 +178,7 @@ describe('an extension that stays as it is', () => {
       { name: 'tlsFeature' },
       { name: 'certificatePolicies', policies: [{ oid: '1.2.3' }, { oid: '1.2.3', qualifiers: [] }] },
       { name: 'certificatePolicies', policies: [null, null] },
+      { name: 'certificatePolicies', policies: [{ oid: '1.2.3', qualifiers: new Array(1) }, { oid: '1.2.3' }] },
       { name: 'microsoftSid', sid: 'x' },
       { name: 'keyUsage', usages: ['cRLSign', 'cRLSign'] },
     ]) {

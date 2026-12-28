@@ -65,6 +65,17 @@ describe('checkPolicies', () => {
     refuses([{ oid: '1.2.3', qualifiers: [{ url: 'a' }] }], /qualifiers\[0\] has no option "url"/);
   });
 
+  test('refuses a list with a missing item', () => {
+    for (const policies of [new Array(2), [{ oid: '1.2.3' }, ...new Array<undefined>(1)]]) {
+      assert.throws(() => {
+        checkPolicies(STEP, 'policies', policies);
+      }, Refusal);
+    }
+    assert.throws(() => {
+      checkPolicies(STEP, 'policies', [{ oid: '1.2.3', qualifiers: new Array(1) }]);
+    }, /policies\[0\]\.qualifiers\[0\]/);
+  });
+
   test('refuses a CPS that is empty, has control characters or is not ASCII', () => {
     refuses([{ oid: '1.2.3', qualifiers: [{ cps: 'é' }] }], /qualifiers\[0\]\.cps must be ASCII: it is an IA5String/);
     refuses([{ oid: '1.2.3', qualifiers: [{ cps: '' }] }], /qualifiers\[0\]\.cps must be a non-empty string/);

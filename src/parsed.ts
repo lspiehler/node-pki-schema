@@ -456,6 +456,12 @@ export function csrOptionsFrom(parsed: ParsedCsr): CsrContent {
   if (encoding !== undefined && !isParsedEncoding(encoding)) {
     throw new Refusal(STEP, `attributes.challengePasswordEncoding must be ${Object.keys(STRING_TAGS).join(', ')}`);
   }
+  if (encoding !== undefined && challengePassword === undefined) {
+    throw new Refusal(
+      STEP,
+      'attributes.challengePasswordEncoding is the string type of challengePassword; leave it out without one',
+    );
+  }
   const password = challengePassword as string | undefined;
   const attributes = {
     ...(password === undefined ? {} : { challengePassword: password }),

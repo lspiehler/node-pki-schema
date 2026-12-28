@@ -64,8 +64,19 @@ describe('signedCertificateTimestamps', () => {
     check([{ ...GOOD, signature: 'ab'.repeat(65535 - 49) }])();
     refuses(
       [{ ...GOOD, signature: 'ab'.repeat(65535 - 48) }],
-      ' takes 65536 bytes, and the list holds at most 65535; list fewer timestamps',
+      ' takes over 65535 bytes, the most the list holds; list fewer timestamps',
     );
+    const half = { ...GOOD, extensions: 'ab'.repeat(1000), signature: 'ab'.repeat(32767 - 1049) };
+    check([half, half])();
+    refuses(
+      [half, { ...half, extensions: 'ab'.repeat(1002) }],
+      ' takes over 65535 bytes, the most the list holds; list fewer timestamps',
+    );
+  });
+
+  test('refuses a list with a missing item', () => {
+    assert.throws(check(new Array(1)), Refusal);
+    assert.throws(check([GOOD, ...new Array<undefined>(1)]), Refusal);
   });
 });
 

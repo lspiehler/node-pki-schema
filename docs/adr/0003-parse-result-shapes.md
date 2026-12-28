@@ -71,14 +71,14 @@ wins.
    (`{ type: 'raw', der }`), then the whole extension (`{ oid, critical, der }`). A part with no raw form of its own (a
    key usage, a policy, a distribution point) makes the whole extension raw. The bytes compared are the extnValue's
    content. So an authorityKeyIdentifier with an issuer and serial number, a CRL distribution point with a relative
-   name, a policy notice in a BMPString, a name constraint with a minimum and a basicConstraints with an explicit
+   name, a name constraint with a minimum and a basicConstraints with an explicit
    cA FALSE all come back raw. Both readers apply the same rule to the same bytes, so they make the same choice. A raw
    form in a parse result holds whatever OpenSSL read: an extnValue that isn't one DER element (`68656c6c6f`, empty,
    two elements, a BER length, universal tag 0), BER inside a name, more than `MAX_DER_BYTES`. The signing checks still
    ask for one DER element of at most 64 KiB, so `signOptionsFrom` refuses such a part (decision 6), and the parse
    never does. Rules about the list as a whole (an extension twice, a CA-only extension without basicConstraints ca
    true) never make a part raw: such a result is given as read, and signing refuses it with its usual message.
-   Since ADR 0006 a policy notice in a BMPString is typed, and so are a path length without cA and a list with an item
+   Since ADR 0006 a policy notice in a BMPString is typed, which was raw before, and so are a path length without cA and a list with an item
    twice, which `signOptionsFrom` gives as der.
 
    What signing writes, so what a typed form stands for (every INTEGER minimal, every BIT STRING without trailing zero
